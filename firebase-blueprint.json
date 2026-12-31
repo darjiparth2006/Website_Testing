@@ -1,0 +1,276 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user profile isolated by owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User-specific QA scan and report defaults.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultScanMode": { "type": "string", "enum": ["quick", "deep"] },
+        "defaultViewport": { "type": "string", "enum": ["desktop", "tablet", "mobile", "all"] },
+        "defaultMaxDepth": { "type": "integer" },
+        "defaultReportTheme": { "type": "string", "enum": ["executive-dark", "corporate-light", "technical-slate"] },
+        "includeScreenshotsInPdf": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "defaultScanMode", "defaultViewport", "defaultMaxDepth", "defaultReportTheme", "includeScreenshotsInPdf", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A target web application tracked by a user across scans.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "baseUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 500 },
+        "lastScanId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalScans": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "baseUrl", "totalScans", "createdAt", "updatedAt"]
+    },
+    "ScanRun": {
+      "title": "ScanRun",
+      "description": "Execution record and summary metrics for an autonomous website QA run.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "scanMode": { "type": "string", "enum": ["quick", "deep"] },
+        "viewport": { "type": "string", "enum": ["desktop", "tablet", "mobile", "all"] },
+        "maxDepth": { "type": "integer" },
+        "authorizedConfirmed": { "type": "boolean" },
+        "instructions": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["queued", "running", "paused", "awaiting_human", "completed", "failed", "cancelled"] },
+        "progressPercent": { "type": "integer" },
+        "pagesDiscovered": { "type": "integer" },
+        "pagesTested": { "type": "integer" },
+        "crawlerSummaryJson": { "type": "string", "maxLength": 250000 },
+        "passedCount": { "type": "integer" },
+        "failedCount": { "type": "integer" },
+        "blockedCount": { "type": "integer" },
+        "skippedCount": { "type": "integer" },
+        "qualityScore": { "type": "integer" },
+        "criticalCount": { "type": "integer" },
+        "highCount": { "type": "integer" },
+        "mediumCount": { "type": "integer" },
+        "lowCount": { "type": "integer" },
+        "infoCount": { "type": "integer" },
+        "executionMode": { "type": "string", "enum": ["local-playwright", "remote-worker", "unavailable"] },
+        "browserVersion": { "type": "string", "maxLength": 100 },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "scanName", "targetUrl", "scanMode", "viewport", "maxDepth", "authorizedConfirmed", "status", "progressPercent", "pagesDiscovered", "passedCount", "failedCount", "blockedCount", "skippedCount", "qualityScore", "criticalCount", "highCount", "mediumCount", "lowCount", "infoCount", "executionMode", "createdAt", "updatedAt"]
+    },
+    "TestCase": {
+      "title": "TestCase",
+      "description": "Proposed or deterministic test case planned for a scan run.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanRunId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["navigation", "links", "buttons", "forms", "search", "auth", "responsive", "accessibility", "visual", "console", "network", "workflow"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "priority": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "proposedBy": { "type": "string", "enum": ["gemini", "deterministic"] },
+        "targetUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scanRunId", "title", "category", "description", "priority", "proposedBy", "targetUrl", "createdAt"]
+    },
+    "TestResult": {
+      "title": "TestResult",
+      "description": "Deterministic Playwright execution outcome for a test case.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanRunId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testCaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["navigation", "links", "buttons", "forms", "search", "auth", "responsive", "accessibility", "visual", "console", "network", "workflow"] },
+        "steps": { "type": "array" },
+        "expectedResult": { "type": "string", "maxLength": 1000 },
+        "actualResult": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["passed", "failed", "blocked", "skipped"] },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "informational"] },
+        "evidenceId": { "type": "string", "maxLength": 128 },
+        "consoleLogs": { "type": "array" },
+        "networkErrors": { "type": "array" },
+        "suggestedResolution": { "type": "string", "maxLength": 1500 },
+        "durationMs": { "type": "integer" },
+        "viewport": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scanRunId", "testCaseId", "testCode", "name", "description", "category", "steps", "expectedResult", "actualResult", "status", "severity", "consoleLogs", "networkErrors", "suggestedResolution", "durationMs", "viewport", "createdAt"]
+    },
+    "BugFinding": {
+      "title": "BugFinding",
+      "description": "Confirmed or potential bug derived from test execution evidence.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanRunId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testResultId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "informational"] },
+        "status": { "type": "string", "enum": ["confirmed", "potential"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "pageUrl": { "type": "string", "maxLength": 500 },
+        "affectedElement": { "type": "string", "maxLength": 300 },
+        "reproductionSteps": { "type": "array" },
+        "expectedBehavior": { "type": "string", "maxLength": 1000 },
+        "actualBehavior": { "type": "string", "maxLength": 1500 },
+        "browserLogs": { "type": "array" },
+        "confidenceLevel": { "type": "string", "enum": ["high", "medium", "low"] },
+        "evidenceId": { "type": "string", "maxLength": 128 },
+        "recommendation": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scanRunId", "testResultId", "title", "description", "severity", "status", "category", "pageUrl", "recommendation", "createdAt"]
+    },
+    "Evidence": {
+      "title": "Evidence",
+      "description": "Immutable screenshot or diagnostic artifact metadata captured during scan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanRunId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testResultId": { "type": "string", "maxLength": 128 },
+        "testCaseId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["screenshot", "axe-report", "trace-summary", "console-log"] },
+        "evidenceCategory": { "type": "string", "enum": ["initial", "full-page", "interaction", "validation", "menu-modal", "failure", "responsive", "accessibility", "auth", "diagnostic"] },
+        "interactionStep": { "type": "string", "maxLength": 240 },
+        "contentHash": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "pageUrl": { "type": "string", "maxLength": 500 },
+        "viewport": { "type": "string", "maxLength": 40 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scanRunId", "type", "label", "pageUrl", "viewport", "fileName", "mimeType", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Generated QA report metadata anchored to a completed scan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanRunId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "currentVersionNumber": { "type": "integer" },
+        "theme": { "type": "string", "enum": ["executive-dark", "corporate-light", "technical-slate"] },
+        "qualityScore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scanRunId", "title", "targetUrl", "currentVersionNumber", "theme", "qualityScore", "createdAt", "updatedAt"]
+    },
+    "ReportVersion": {
+      "title": "ReportVersion",
+      "description": "Immutable snapshot of a structured report document version serialized safely as contentJson.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scanRunId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionNumber": { "type": "integer" },
+        "summaryNote": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "theme": { "type": "string", "enum": ["executive-dark", "corporate-light", "technical-slate"] },
+        "contentJson": { "type": "string", "minLength": 2, "maxLength": 700000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "reportId", "scanRunId", "versionNumber", "summaryNote", "theme", "contentJson", "createdAt"]
+    },
+    "ReportChatMessage": {
+      "title": "ReportChatMessage",
+      "description": "Conversational turn in the AI Report Assistant for a specific report.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "appliedVersionNumber": { "type": "integer" },
+        "conflictWarning": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "reportId", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profiles keyed by Firebase Auth UID."
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User-scoped QA scan and report preferences keyed by Firebase Auth UID."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Target website projects owned by a user."
+    },
+    "/scanRuns/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRun" },
+      "description": "QA scan runs owned by a user and linked to a project."
+    },
+    "/testCases/{testCaseId}": {
+      "schema": { "$ref": "#/entities/TestCase" },
+      "description": "Planned and deterministic test cases linked to a scanRun."
+    },
+    "/testResults/{testResultId}": {
+      "schema": { "$ref": "#/entities/TestResult" },
+      "description": "Execution results linked to a scanRun and testCase."
+    },
+    "/bugFindings/{bugId}": {
+      "schema": { "$ref": "#/entities/BugFinding" },
+      "description": "Detected bug findings linked to a scanRun and testResult."
+    },
+    "/evidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/Evidence" },
+      "description": "Immutable screenshot and log evidence metadata linked to a scanRun."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "User-owned QA report header documents."
+    },
+    "/reportVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ReportVersion" },
+      "description": "Versioned structured report documents for AI editing and rollback."
+    },
+    "/reportChatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ReportChatMessage" },
+      "description": "AI Report Assistant chat transcript per report."
+    }
+  }
+}

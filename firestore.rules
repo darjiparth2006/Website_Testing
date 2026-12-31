@@ -1,0 +1,452 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isEmailVerified() && request.auth.uid == uid;
+    }
+
+    function ownsExisting() {
+      return isEmailVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    function ownsProject(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsScanRun(scanRunId) {
+      return exists(/databases/$(database)/documents/scanRuns/$(scanRunId))
+        && get(/databases/$(database)/documents/scanRuns/$(scanRunId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsReport(reportId) {
+      return exists(/databases/$(database)/documents/reports/$(reportId))
+        && get(/databases/$(database)/documents/reports/$(reportId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['ownerId', 'defaultScanMode', 'defaultViewport', 'defaultMaxDepth', 'defaultReportTheme', 'includeScreenshotsInPdf', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultScanMode', 'defaultViewport', 'defaultMaxDepth', 'defaultReportTheme', 'includeScreenshotsInPdf', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.defaultScanMode in ['quick', 'deep']
+        && data.defaultViewport in ['desktop', 'tablet', 'mobile', 'all']
+        && data.defaultMaxDepth is int && data.defaultMaxDepth >= 1 && data.defaultMaxDepth <= 5
+        && data.defaultReportTheme in ['executive-dark', 'corporate-light', 'technical-slate']
+        && data.includeScreenshotsInPdf is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'baseUrl', 'totalScans', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'baseUrl', 'description', 'lastScanId', 'totalScans', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.baseUrl is string && data.baseUrl.size() >= 8 && data.baseUrl.size() <= 500
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && (!('lastScanId' in data) || isValidId(data.lastScanId))
+        && data.totalScans is int && data.totalScans >= 0 && data.totalScans <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScanRun(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'scanName', 'targetUrl', 'scanMode', 'viewport',
+          'maxDepth', 'authorizedConfirmed', 'status', 'progressPercent',
+          'pagesDiscovered', 'passedCount', 'failedCount', 'blockedCount',
+          'skippedCount', 'qualityScore', 'criticalCount', 'highCount',
+          'mediumCount', 'lowCount', 'infoCount', 'executionMode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'projectId', 'scanName', 'targetUrl', 'scanMode', 'viewport',
+          'maxDepth', 'authorizedConfirmed', 'instructions', 'status', 'progressPercent',
+          'pagesDiscovered', 'pagesTested', 'crawlerSummaryJson', 'passedCount', 'failedCount', 'blockedCount',
+          'skippedCount', 'qualityScore', 'criticalCount', 'highCount',
+          'mediumCount', 'lowCount', 'infoCount', 'executionMode', 'browserVersion',
+          'errorMessage', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.projectId)
+        && data.scanName is string && data.scanName.size() >= 1 && data.scanName.size() <= 160
+        && data.targetUrl is string && data.targetUrl.size() >= 8 && data.targetUrl.size() <= 500
+        && data.scanMode in ['quick', 'deep']
+        && data.viewport in ['desktop', 'tablet', 'mobile', 'all']
+        && data.maxDepth is int && data.maxDepth >= 1 && data.maxDepth <= 5
+        && data.authorizedConfirmed == true
+        && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 2000))
+        && data.status in ['queued', 'running', 'paused', 'awaiting_human', 'completed', 'failed', 'cancelled']
+        && data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.pagesDiscovered is int && data.pagesDiscovered >= 0 && data.pagesDiscovered <= 50000
+        && (!('pagesTested' in data) || (data.pagesTested is int && data.pagesTested >= 0 && data.pagesTested <= 5000))
+        && (!('crawlerSummaryJson' in data) || (data.crawlerSummaryJson is string && data.crawlerSummaryJson.size() <= 250000))
+        && data.passedCount is int && data.passedCount >= 0 && data.passedCount <= 20000
+        && data.failedCount is int && data.failedCount >= 0 && data.failedCount <= 20000
+        && data.blockedCount is int && data.blockedCount >= 0 && data.blockedCount <= 20000
+        && data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= 20000
+        && data.qualityScore is int && data.qualityScore >= 0 && data.qualityScore <= 100
+        && data.criticalCount is int && data.criticalCount >= 0 && data.criticalCount <= 5000
+        && data.highCount is int && data.highCount >= 0 && data.highCount <= 5000
+        && data.mediumCount is int && data.mediumCount >= 0 && data.mediumCount <= 5000
+        && data.lowCount is int && data.lowCount >= 0 && data.lowCount <= 5000
+        && data.infoCount is int && data.infoCount >= 0 && data.infoCount <= 5000
+        && data.executionMode in ['local-playwright', 'remote-worker', 'unavailable']
+        && (!('browserVersion' in data) || (data.browserVersion is string && data.browserVersion.size() <= 100))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestCase(data) {
+      return data.keys().hasAll(['ownerId', 'scanRunId', 'title', 'category', 'description', 'priority', 'proposedBy', 'targetUrl', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'scanRunId', 'title', 'category', 'description', 'priority', 'proposedBy', 'targetUrl', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.scanRunId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category in ['navigation', 'links', 'buttons', 'forms', 'search', 'auth', 'responsive', 'accessibility', 'visual', 'console', 'network', 'workflow']
+        && data.description is string && data.description.size() <= 1000
+        && data.priority in ['critical', 'high', 'medium', 'low']
+        && data.proposedBy in ['gemini', 'deterministic']
+        && data.targetUrl is string && data.targetUrl.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTestResult(data) {
+      return data.keys().hasAll([
+          'ownerId', 'scanRunId', 'testCaseId', 'testCode', 'name', 'description',
+          'category', 'steps', 'expectedResult', 'actualResult', 'status', 'severity',
+          'consoleLogs', 'networkErrors', 'suggestedResolution', 'durationMs', 'viewport', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'scanRunId', 'testCaseId', 'testCode', 'name', 'description',
+          'category', 'steps', 'expectedResult', 'actualResult', 'status', 'severity',
+          'evidenceId', 'consoleLogs', 'networkErrors', 'suggestedResolution', 'durationMs', 'viewport', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.scanRunId)
+        && isValidId(data.testCaseId)
+        && data.testCode is string && data.testCode.size() >= 1 && data.testCode.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.description is string && data.description.size() <= 1000
+        && data.category in ['navigation', 'links', 'buttons', 'forms', 'search', 'auth', 'responsive', 'accessibility', 'visual', 'console', 'network', 'workflow']
+        && data.steps is list && data.steps.size() <= 25 && (data.steps.size() == 0 || data.steps[0] is string)
+        && data.expectedResult is string && data.expectedResult.size() <= 1000
+        && data.actualResult is string && data.actualResult.size() <= 1500
+        && data.status in ['passed', 'failed', 'blocked', 'skipped']
+        && data.severity in ['critical', 'high', 'medium', 'low', 'informational']
+        && (!('evidenceId' in data) || isValidId(data.evidenceId))
+        && data.consoleLogs is list && data.consoleLogs.size() <= 30 && (data.consoleLogs.size() == 0 || data.consoleLogs[0] is string)
+        && data.networkErrors is list && data.networkErrors.size() <= 30 && (data.networkErrors.size() == 0 || data.networkErrors[0] is string)
+        && data.suggestedResolution is string && data.suggestedResolution.size() <= 1500
+        && data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 1200000
+        && data.viewport is string && data.viewport.size() >= 1 && data.viewport.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBugFinding(data) {
+      return data.keys().hasAll(['ownerId', 'scanRunId', 'testResultId', 'title', 'description', 'severity', 'status', 'category', 'pageUrl', 'recommendation', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'scanRunId', 'testResultId', 'title', 'description', 'severity', 'status',
+          'category', 'pageUrl', 'affectedElement', 'reproductionSteps', 'expectedBehavior',
+          'actualBehavior', 'browserLogs', 'confidenceLevel', 'evidenceId', 'recommendation', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.scanRunId)
+        && isValidId(data.testResultId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 1500
+        && data.severity in ['critical', 'high', 'medium', 'low', 'informational']
+        && data.status in ['confirmed', 'potential']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.pageUrl is string && data.pageUrl.size() <= 500
+        && (!('affectedElement' in data) || (data.affectedElement is string && data.affectedElement.size() <= 300))
+        && (!('reproductionSteps' in data) || (data.reproductionSteps is list && data.reproductionSteps.size() <= 15 && (data.reproductionSteps.size() == 0 || data.reproductionSteps[0] is string)))
+        && (!('expectedBehavior' in data) || (data.expectedBehavior is string && data.expectedBehavior.size() <= 1000))
+        && (!('actualBehavior' in data) || (data.actualBehavior is string && data.actualBehavior.size() <= 1500))
+        && (!('browserLogs' in data) || (data.browserLogs is list && data.browserLogs.size() <= 20 && (data.browserLogs.size() == 0 || data.browserLogs[0] is string)))
+        && (!('confidenceLevel' in data) || data.confidenceLevel in ['high', 'medium', 'low'])
+        && (!('evidenceId' in data) || isValidId(data.evidenceId))
+        && data.recommendation is string && data.recommendation.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEvidence(data) {
+      return data.keys().hasAll(['ownerId', 'scanRunId', 'type', 'label', 'pageUrl', 'viewport', 'fileName', 'mimeType', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'scanRunId', 'testResultId', 'testCaseId', 'type', 'evidenceCategory',
+          'interactionStep', 'contentHash', 'capturedAt', 'label', 'pageUrl', 'viewport',
+          'fileName', 'mimeType', 'width', 'height', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.scanRunId)
+        && (!('testResultId' in data) || isValidId(data.testResultId))
+        && (!('testCaseId' in data) || isValidId(data.testCaseId))
+        && data.type in ['screenshot', 'axe-report', 'trace-summary', 'console-log']
+        && (!('evidenceCategory' in data) || data.evidenceCategory in ['initial', 'full-page', 'interaction', 'validation', 'menu-modal', 'failure', 'responsive', 'accessibility', 'auth', 'diagnostic'])
+        && (!('interactionStep' in data) || (data.interactionStep is string && data.interactionStep.size() <= 240))
+        && (!('contentHash' in data) || (data.contentHash is string && data.contentHash.size() <= 128))
+        && (!('capturedAt' in data) || (data.capturedAt is string && data.capturedAt.size() <= 64))
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 200
+        && data.pageUrl is string && data.pageUrl.size() <= 500
+        && data.viewport is string && data.viewport.size() >= 1 && data.viewport.size() <= 40
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80
+        && (!('width' in data) || (data.width is int && data.width >= 0 && data.width <= 10000))
+        && (!('height' in data) || (data.height is int && data.height >= 0 && data.height <= 20000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['ownerId', 'scanRunId', 'title', 'targetUrl', 'currentVersionNumber', 'theme', 'qualityScore', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'scanRunId', 'title', 'targetUrl', 'currentVersionNumber', 'theme', 'qualityScore', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.scanRunId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.targetUrl is string && data.targetUrl.size() >= 8 && data.targetUrl.size() <= 500
+        && data.currentVersionNumber is int && data.currentVersionNumber >= 1 && data.currentVersionNumber <= 500
+        && data.theme in ['executive-dark', 'corporate-light', 'technical-slate']
+        && data.qualityScore is int && data.qualityScore >= 0 && data.qualityScore <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReportVersion(data) {
+      return data.keys().hasAll(['ownerId', 'reportId', 'scanRunId', 'versionNumber', 'summaryNote', 'theme', 'contentJson', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'reportId', 'scanRunId', 'versionNumber', 'summaryNote', 'theme', 'contentJson', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.reportId)
+        && isValidId(data.scanRunId)
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 500
+        && data.summaryNote is string && data.summaryNote.size() >= 1 && data.summaryNote.size() <= 300
+        && data.theme in ['executive-dark', 'corporate-light', 'technical-slate']
+        && data.contentJson is string && data.contentJson.size() >= 2 && data.contentJson.size() <= 700000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReportChatMessage(data) {
+      return data.keys().hasAll(['ownerId', 'reportId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'reportId', 'role', 'content', 'appliedVersionNumber', 'conflictWarning', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.reportId)
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 8000
+        && (!('appliedVersionNumber' in data) || (data.appliedVersionNumber is int && data.appliedVersionNumber >= 1 && data.appliedVersionNumber <= 500))
+        && (!('conflictWarning' in data) || (data.conflictWarning is string && data.conflictWarning.size() <= 2000))
+        && data.createdAt is timestamp;
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /userSettings/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultScanMode', 'defaultViewport', 'defaultMaxDepth', 'defaultReportTheme', 'includeScreenshotsInPdf', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(projectId) && isEmailVerified()
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId) && ownsExisting()
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['lastScanId', 'totalScans', 'updatedAt'])
+        );
+      allow delete: if isValidId(projectId) && ownsExisting();
+    }
+
+    match /scanRuns/{scanId} {
+      allow get: if isValidId(scanId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(scanId) && isEmailVerified()
+        && isValidScanRun(incoming())
+        && ownsProject(incoming().projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(scanId) && ownsExisting()
+        && isValidScanRun(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['completed', 'failed', 'cancelled'])
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'progressPercent', 'pagesDiscovered', 'pagesTested', 'crawlerSummaryJson',
+          'passedCount', 'failedCount', 'blockedCount', 'skippedCount', 'qualityScore',
+          'criticalCount', 'highCount', 'mediumCount', 'lowCount', 'infoCount',
+          'executionMode', 'browserVersion', 'errorMessage', 'updatedAt'
+        ]);
+      allow delete: if isValidId(scanId) && ownsExisting();
+    }
+
+    match /testCases/{testCaseId} {
+      allow get: if isValidId(testCaseId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(testCaseId) && isEmailVerified()
+        && isValidTestCase(incoming())
+        && ownsScanRun(incoming().scanRunId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(testCaseId) && ownsExisting();
+    }
+
+    match /testResults/{testResultId} {
+      allow get: if isValidId(testResultId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(testResultId) && isEmailVerified()
+        && isValidTestResult(incoming())
+        && ownsScanRun(incoming().scanRunId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(testResultId) && ownsExisting();
+    }
+
+    match /bugFindings/{bugId} {
+      allow get: if isValidId(bugId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(bugId) && isEmailVerified()
+        && isValidBugFinding(incoming())
+        && ownsScanRun(incoming().scanRunId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(bugId) && ownsExisting();
+    }
+
+    match /evidence/{evidenceId} {
+      allow get: if isValidId(evidenceId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(evidenceId) && isEmailVerified()
+        && isValidEvidence(incoming())
+        && ownsScanRun(incoming().scanRunId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(evidenceId) && ownsExisting();
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(reportId) && isEmailVerified()
+        && isValidReport(incoming())
+        && ownsScanRun(incoming().scanRunId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) && ownsExisting()
+        && isValidReport(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().scanRunId == existing().scanRunId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'currentVersionNumber', 'theme', 'updatedAt']);
+      allow delete: if isValidId(reportId) && ownsExisting();
+    }
+
+    match /reportVersions/{versionId} {
+      allow get: if isValidId(versionId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(versionId) && isEmailVerified()
+        && isValidReportVersion(incoming())
+        && ownsReport(incoming().reportId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(versionId) && ownsExisting();
+    }
+
+    match /reportChatMessages/{messageId} {
+      allow get: if isValidId(messageId) && ownsExisting();
+      allow list: if isEmailVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(messageId) && isEmailVerified()
+        && isValidReportChatMessage(incoming())
+        && ownsReport(incoming().reportId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(messageId) && ownsExisting();
+    }
+
+    // Connection test path (read-only ping for startup validation, never writes)
+    match /test/connection {
+      allow get: if false;
+    }
+  }
+}

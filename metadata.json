@@ -1,0 +1,6 @@
+{
+  "name": "BUG HUNTER X",
+  "description": "Autonomous AI-powered website QA platform with real browser testing, Playwright automation, accessibility audits, and editable PDF/Word reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
